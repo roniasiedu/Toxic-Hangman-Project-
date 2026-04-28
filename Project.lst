@@ -1,4 +1,4 @@
-Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:22:07
+Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 10:15:50
 Hangman.asm						     Page 1 - 1
 
 
@@ -22,54 +22,56 @@ Hangman.asm						     Page 1 - 1
 			      C 
 
 				.386
+				.model flat, stdcall
+Hangman.asm(4) : warning A4011:multiple .MODEL directives found : .MODEL ignored
 				.stack 4096
 
  00000000			.data
 
- 00000000 73 74 61 63 6B	theWord     BYTE "stack", 0
+				; words (same length for simplicity)
+ 00000000 73 74 61 63 6B	word0 BYTE "stack", 0
 	   00
- 00000006 00000005		wordLen     DWORD 5
- 0000000A 5F 20 5F 20 5F	blanks      BYTE "_ _ _ _ _", 0
-	   20 5F 20 5F 00
- 00000014 00000000		wrongCount  DWORD 0
- 00000018 00			riggedDone  BYTE 0
+ 00000006 63 72 61 73 68	word1 BYTE "crash", 0
+	   00
+ 0000000C 6C 6F 67 69 63	word2 BYTE "logic", 0
+	   00
 
-				; basic UI text
- 00000019 3D 3D 3D 20 54	titleMsg    BYTE "=== TOXIC HANGMAN ===", 0Dh, 0Ah, 0
+ 00000012 00000000		wordIndex   DWORD 0
+ 00000016 00000000		theWord     DWORD ?
+
+ 0000001A 5F 20 5F 20 5F	blanks      BYTE "_ _ _ _ _", 0
+	   20 5F 20 5F 00
+ 00000024 5F 20 5F 20 5F	blankReset  BYTE "_ _ _ _ _", 0
+	   20 5F 20 5F 00
+
+ 0000002E 00000000		wrongCount  DWORD 0
+ 00000032 00			riggedDone  BYTE 0
+ 00000033 00			guessChar   BYTE 0
+
+				; UI
+ 00000034 3D 3D 3D 20 54	titleMsg    BYTE "=== TOXIC HANGMAN ===", 0Dh, 0Ah, 0
 	   4F 58 49 43 20
 	   48 41 4E 47 4D
 	   41 4E 20 3D 3D
 	   3D 0D 0A 00
- 00000031 57 6F 72 64 3A	wordLabel   BYTE "Word:  ", 0
+ 0000004C 57 6F 72 64 3A	wordLabel   BYTE "Word:  ", 0
 	   20 20 00
- 00000039 47 75 65 73 73	guessPrompt BYTE "Guess a letter: ", 0
+ 00000054 47 75 65 73 73	guessPrompt BYTE "Guess a letter: ", 0
 	   20 61 20 6C 65
 	   74 74 65 72 3A
 	   20 00
- 0000004A 57 72 6F 6E 67	wrongMsg    BYTE "Wrong! Strikes: ", 0
+ 00000065 57 72 6F 6E 67	wrongMsg    BYTE "Wrong! Strikes: ", 0
 	   21 20 53 74 72
 	   69 6B 65 73 3A
 	   20 00
- 0000005B 59 4F 55 20 4C	loseMsg     BYTE "YOU LOSE. The word was: stack", 0Dh, 0Ah, 0
-	   4F 53 45 2E 20
-	   54 68 65 20 77
-	   6F 72 64 20 77
-	   61 73 3A 20 73
-	   74 61 63 6B 0D
+ 00000076 59 4F 55 20 4C	loseMsg     BYTE "YOU LOSE.", 0Dh, 0Ah, 0
+	   4F 53 45 2E 0D
 	   0A 00
- 0000007B 59 4F 55 20 57	winMsg      BYTE "YOU WIN. Somehow. We're impressed (barely).", 0Dh, 0Ah, 0
+ 00000082 59 4F 55 20 57	winMsg      BYTE "YOU WIN. Somehow.", 0Dh, 0Ah, 0
 	   49 4E 2E 20 53
 	   6F 6D 65 68 6F
-	   77 2E 20 57 65
-	   27 72 65 20 69
-	   6D 70 72 65 73
-	   73 65 64 20 28
-	   62 61 72 65 6C
-	   79 29 2E 0D 0A
-	   00
-
-				; added in this commit: fake feedback + roast system
- 000000A9 43 6F 72 72 65	rigMsg      BYTE "Correct... actually no. The system lagged.", 0Dh, 0Ah, 0
+	   77 2E 0D 0A 00
+ 00000096 43 6F 72 72 65	rigMsg      BYTE "Correct... actually no. The system lagged.", 0Dh, 0Ah, 0
 	   63 74 2E 2E 2E
 	   20 61 63 74 75
 	   61 6C 6C 79 20
@@ -78,205 +80,433 @@ Hangman.asm						     Page 1 - 1
 	   73 74 65 6D 20
 	   6C 61 67 67 65
 	   64 2E 0D 0A 00
+ 000000C3 50 6C 61 79 20	playAgainMsg BYTE "Play again? (y/n): ", 0
+	   61 67 61 69 6E
+	   3F 20 28 79 2F
+	   6E 29 3A 20 00
 
- 000000D6 49 6E 63 72 65	roast0      BYTE "Incredible. A new low.", 0Dh, 0Ah, 0
+				; flood effect message shown after winning
+ 000000D7 43 4F 4E 47 52	virusMsg BYTE "CONGRATULATIONS YOU WIN A VIRUS", 0Dh, 0Ah, 0
+	   41 54 55 4C 41
+	   54 49 4F 4E 53
+	   20 59 4F 55 20
+	   57 49 4E 20 41
+	   20 56 49 52 55
+	   53 0D 0A 00
+
+				; hangman drawing stages
+ 000000F9 20 2B 2D 2D 2D	stage0 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah,"     |",0Dh,0Ah,"     |",0Dh,0Ah,"     |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 20 20 20
+	   20 7C 0D 0A 20
+	   20 20 20 20 7C
+	   0D 0A 20 20 20
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+ 00000129 20 2B 2D 2D 2D	stage1 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah," O   |",0Dh,0Ah,"     |",0Dh,0Ah,"     |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 4F 20 20
+	   20 7C 0D 0A 20
+	   20 20 20 20 7C
+	   0D 0A 20 20 20
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+ 00000159 20 2B 2D 2D 2D	stage2 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah," O   |",0Dh,0Ah," |   |",0Dh,0Ah,"     |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 4F 20 20
+	   20 7C 0D 0A 20
+	   7C 20 20 20 7C
+	   0D 0A 20 20 20
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+ 00000189 20 2B 2D 2D 2D	stage3 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah," O   |",0Dh,0Ah,"/|   |",0Dh,0Ah,"     |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 4F 20 20
+	   20 7C 0D 0A 2F
+	   7C 20 20 20 7C
+	   0D 0A 20 20 20
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+ 000001B9 20 2B 2D 2D 2D	stage4 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah," O   |",0Dh,0Ah,"/|\  |",0Dh,0Ah,"     |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 4F 20 20
+	   20 7C 0D 0A 2F
+	   7C 5C 20 20 7C
+	   0D 0A 20 20 20
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+ 000001E9 20 2B 2D 2D 2D	stage5 BYTE " +---+",0Dh,0Ah," |   |",0Dh,0Ah," O   |",0Dh,0Ah,"/|\  |",0Dh,0Ah,"/ \  |",0Dh,0Ah,"=====",0Dh,0Ah,0
+	   2B 0D 0A 20 7C
+	   20 20 20 7C 0D
+	   0A 20 4F 20 20
+	   20 7C 0D 0A 2F
+	   7C 5C 20 20 7C
+	   0D 0A 2F 20 5C
+	   20 20 7C 0D 0A
+	   3D 3D 3D 3D 3D
+	   0D 0A 00
+
+ 00000219 000000F9 R		stageTable DWORD OFFSET stage0, OFFSET stage1, OFFSET stage2,
+	   00000129 R
+	   00000159 R
+	   00000189 R
+	   000001B9 R
+	   000001E9 R
+				                 OFFSET stage3, OFFSET stage4, OFFSET stage5
+
+				; roast messages
+ 00000231 49 6E 63 72 65	roast0 BYTE "Incredible. A new low.", 0Dh,0Ah,0
 	   64 69 62 6C 65
 	   2E 20 41 20 6E
 	   65 77 20 6C 6F
 	   77 2E 0D 0A 00
- 000000EF 45 76 65 6E 20	roast1      BYTE "Even autocomplete weeps for you.", 0Dh, 0Ah, 0
+ 0000024A 45 76 65 6E 20	roast1 BYTE "Even autocomplete weeps for you.", 0Dh,0Ah,0
 	   61 75 74 6F 63
 	   6F 6D 70 6C 65
 	   74 65 20 77 65
 	   65 70 73 20 66
 	   6F 72 20 79 6F
 	   75 2E 0D 0A 00
- 00000112 4D 79 20 67 72	roast2      BYTE "My grandma guesses better.", 0Dh, 0Ah, 0
+ 0000026D 4D 79 20 67 72	roast2 BYTE "My grandma guesses better.", 0Dh,0Ah,0
 	   61 6E 64 6D 61
 	   20 67 75 65 73
 	   73 65 73 20 62
 	   65 74 74 65 72
 	   2E 0D 0A 00
- 0000012F 41 72 65 20 79	roast3      BYTE "Are you even trying?", 0Dh, 0Ah, 0
+ 0000028A 41 72 65 20 79	roast3 BYTE "Are you even trying?", 0Dh,0Ah,0
 	   6F 75 20 65 76
 	   65 6E 20 74 72
 	   79 69 6E 67 3F
 	   0D 0A 00
- 00000146 54 72 61 67 69	roast4      BYTE "Tragic. Absolutely tragic.", 0Dh, 0Ah, 0
+ 000002A1 54 72 61 67 69	roast4 BYTE "Tragic. Absolutely tragic.", 0Dh,0Ah,0
 	   63 2E 20 41 62
 	   73 6F 6C 75 74
 	   65 6C 79 20 74
 	   72 61 67 69 63
 	   2E 0D 0A 00
 
-				; table lets us index into the roast messages easily
- 00000163 000000D6 R		roastTable  DWORD OFFSET roast0, OFFSET roast1, OFFSET roast2,
-	   000000EF R
-	   00000112 R
-	   0000012F R
-	   00000146 R
-				                  OFFSET roast3, OFFSET roast4
-
- 00000177 00			guessChar   BYTE 0
+ 000002BE 00000231 R		roastTable DWORD OFFSET roast0, OFFSET roast1, OFFSET roast2,
+	   0000024A R
+	   0000026D R
+	   0000028A R
+	   000002A1 R
+				                 OFFSET roast3, OFFSET roast4
 
  00000000			.code
  00000000			main PROC
 
- 00000000			gameLoop:
- 00000000  E8 00000000 E	    call Crlf
- 00000005  BA 00000031 R	    mov  edx, OFFSET wordLabel
+ 00000000  E8 00000131		    call SelectWord
+ 00000005  BA 00000034 R	    mov  edx, OFFSET titleMsg
  0000000A  E8 00000000 E	    call WriteString
- 0000000F  BA 0000000A R	    mov  edx, OFFSET blanks
- 00000014  E8 00000000 E	    call WriteString
- 00000019  E8 00000000 E	    call Crlf
 
- 0000001E  E8 00000111		    call CheckWin
- 00000023  83 F8 01		    cmp  eax, 1
- 00000026  0F 84 00000084	    je   doWin
+ 0000000F			gameLoop:
+ 0000000F  E8 00000000 E	    call Crlf
 
- 0000002C  83 3D 00000014 R	    cmp  wrongCount, 5
+				    ; draw hangman
+ 00000014  A1 0000002E R	    mov  eax, wrongCount
+ 00000019  BE 00000219 R	    mov  esi, OFFSET stageTable
+ 0000001E  8B 14 86		    mov  edx, [esi + eax*4]
+ 00000021  E8 00000000 E	    call WriteString
+
+				    ; show word
+ 00000026  BA 0000004C R	    mov  edx, OFFSET wordLabel
+ 0000002B  E8 00000000 E	    call WriteString
+ 00000030  BA 0000001A R	    mov  edx, OFFSET blanks
+ 00000035  E8 00000000 E	    call WriteString
+ 0000003A  E8 00000000 E	    call Crlf
+
+				    ; win/lose checks
+ 0000003F  E8 00000237		    call CheckWin
+ 00000044  83 F8 01		    cmp  eax, 1
+ 00000047  0F 84 0000009C	    je   doWin
+
+ 0000004D  83 3D 0000002E R	    cmp  wrongCount, 5
 	   05
- 00000033  0F 8D 00000088	    jge  doLose
+ 00000054  0F 8D 000000B8	    jge  doLose
 
- 00000039  BA 00000039 R	    mov  edx, OFFSET guessPrompt
- 0000003E  E8 00000000 E	    call WriteString
- 00000043  E8 00000000 E	    call ReadChar
- 00000048  E8 00000000 E	    call Crlf
+				    ; input
+ 0000005A  BA 00000054 R	    mov  edx, OFFSET guessPrompt
+ 0000005F  E8 00000000 E	    call WriteString
+ 00000064  E8 00000000 E	    call ReadChar
+ 00000069  E8 00000000 E	    call Crlf
 
-				    ; normalize uppercase letters to lowercase
- 0000004D  3C 41		    cmp  al, 'A'
- 0000004F  7C 06		    jl   gotIt
- 00000051  3C 5A		    cmp  al, 'Z'
- 00000053  7F 02		    jg   gotIt
- 00000055  04 20		    add  al, 20h
+				    ; normalize to lowercase
+ 0000006E  3C 41		    cmp  al, 'A'
+ 00000070  7C 06		    jl   gotIt
+ 00000072  3C 5A		    cmp  al, 'Z'
+ 00000074  7F 02		    jg   gotIt
+ 00000076  04 20		    add  al, 20h
 
- 00000057			gotIt:
- 00000057  A2 00000177 R	    mov  guessChar, al
+ 00000078			gotIt:
+ 00000078  A2 00000033 R	    mov  guessChar, al
 
- 0000005C  E8 00000071		    call ProcessGuess
- 00000061  83 F8 01		    cmp  eax, 1
- 00000064  75 26		    jne  badGuess
+ 0000007D  E8 00000196		    call ProcessGuess
+ 00000082  83 F8 01		    cmp  eax, 1
+ 00000085  75 26		    jne  badGuess
 
-				    ; first correct guess is intentionally “rigged” to fail once
- 00000066  80 3D 00000018 R	    cmp  riggedDone, 1
+				    ; rigged first correct guess
+ 00000087  80 3D 00000032 R	    cmp  riggedDone, 1
 	   01
- 0000006D  74 18		    je   realCorrect
- 0000006F  C6 05 00000018 R	    mov  riggedDone, 1
+ 0000008E  74 18		    je   realCorrect
+ 00000090  C6 05 00000032 R	    mov  riggedDone, 1
 	   01
- 00000076  E8 0000008C		    call UndoGuess
- 0000007B  BA 000000A9 R	    mov  edx, OFFSET rigMsg
- 00000080  E8 00000000 E	    call WriteString
- 00000085  EB 05		    jmp  addWrong
+ 00000097  E8 000001B2		    call UndoGuess
+ 0000009C  BA 00000096 R	    mov  edx, OFFSET rigMsg
+ 000000A1  E8 00000000 E	    call WriteString
+ 000000A6  EB 05		    jmp  addWrong
 
- 00000087			realCorrect:
- 00000087  E9 FFFFFF74		    jmp  gameLoop
+ 000000A8			realCorrect:
+ 000000A8  E9 FFFFFF62		    jmp  gameLoop
 
- 0000008C			badGuess:
- 0000008C			addWrong:
- 0000008C  FF 05 00000014 R	    inc  wrongCount
- 00000092  BA 0000004A R	    mov  edx, OFFSET wrongMsg
- 00000097  E8 00000000 E	    call WriteString
- 0000009C  A1 00000014 R	    mov  eax, wrongCount
- 000000A1  E8 00000000 E	    call WriteDec
- 000000A6  E8 00000000 E	    call Crlf
+ 000000AD			badGuess:
+ 000000AD			addWrong:
+ 000000AD  FF 05 0000002E R	    inc  wrongCount
 
- 000000AB  E9 FFFFFF50		    jmp  gameLoop
+ 000000B3  BA 00000065 R	    mov  edx, OFFSET wrongMsg
+ 000000B8  E8 00000000 E	    call WriteString
+ 000000BD  A1 0000002E R	    mov  eax, wrongCount
+ 000000C2  E8 00000000 E	    call WriteDec
+ 000000C7  E8 00000000 E	    call Crlf
 
- 000000B0			doWin:
- 000000B0  BA 0000007B R	    mov  edx, OFFSET winMsg
- 000000B5  E8 00000000 E	    call WriteString
+				    ; roast
+ 000000CC  A1 0000002E R	    mov  eax, wrongCount
+ 000000D1  48			    dec  eax
+ 000000D2  83 F8 04		    cmp  eax, 4
+ 000000D5  7F 0D		    jg   skipRoast
+ 000000D7  BE 000002BE R	    mov  esi, OFFSET roastTable
+ 000000DC  8B 14 86		    mov  edx, [esi + eax*4]
+ 000000DF  E8 00000000 E	    call WriteString
+
+ 000000E4			skipRoast:
+ 000000E4  E9 FFFFFF26		    jmp  gameLoop
+
+				; ===== WIN / LOSE WITH EXIT OPTION =====
+
+ 000000E9			doWin:
+ 000000E9  BA 00000082 R	    mov  edx, OFFSET winMsg
+ 000000EE  E8 00000000 E	    call WriteString
+
+				    ; blinking black/white flood effect after winning
+ 000000F3  E8 000000D3		    call VirusFlood
+
+ 000000F8  E8 000000AF		    call AskReplay
+ 000000FD  3C 79		    cmp  al, 'y'
+ 000000FF  74 07		    je   continueGame
+
 				    exit
- 000000BA  6A 00	   *	    push   +000000000h
- 000000BC  E8 00000000 E   *	    call   ExitProcess
+ 00000101  6A 00	   *	    push   +000000000h
+ 00000103  E8 00000000 E   *	    call   ExitProcess
 
- 000000C1			doLose:
- 000000C1  BA 0000005B R	    mov  edx, OFFSET loseMsg
- 000000C6  E8 00000000 E	    call WriteString
+ 00000108			continueGame:
+ 00000108  E8 0000005E		    call NextWord
+ 0000010D  E9 FFFFFEFD		    jmp  gameLoop
+
+ 00000112			doLose:
+ 00000112  BA 00000076 R	    mov  edx, OFFSET loseMsg
+ 00000117  E8 00000000 E	    call WriteString
+
+ 0000011C  E8 0000008B		    call AskReplay
+ 00000121  3C 79		    cmp  al, 'y'
+ 00000123  74 07		    je   continueGame2
+
 				    exit
- 000000CB  6A 00	   *	    push   +000000000h
- 000000CD  E8 00000000 E   *	    call   ExitProcess
+ 00000125  6A 00	   *	    push   +000000000h
+ 00000127  E8 00000000 E   *	    call   ExitProcess
 
- 000000D2			main ENDP
+ 0000012C			continueGame2:
+ 0000012C  E8 0000003A		    call NextWord
+ 00000131  E9 FFFFFED9		    jmp  gameLoop
 
-				; scans the word and fills in blanks if the guess matches
- 000000D2			ProcessGuess PROC
- 000000D2  BE 00000000 R	    mov  esi, OFFSET theWord
- 000000D7  8A 1D 00000177 R	    mov  bl,  guessChar
- 000000DD  B9 00000000		    mov  ecx, 0
- 000000E2  BF 00000000		    mov  edi, 0
+ 00000136			main ENDP
 
- 000000E7			scanLoop:
- 000000E7  8A 04 3E		    mov  al, [esi + edi]
- 000000EA  3C 00		    cmp  al, 0
- 000000EC  74 16		    je   done
- 000000EE  3A C3		    cmp  al, bl
- 000000F0  75 0F		    jne  next
- 000000F2  8B C7		    mov  eax, edi
- 000000F4  D1 E0		    shl  eax, 1
- 000000F6  88 98 0000000A R	    mov  BYTE PTR blanks[eax], bl
- 000000FC  B9 00000001		    mov  ecx, 1
-
- 00000101			next:
- 00000101  47			    inc  edi
- 00000102  EB E3		    jmp  scanLoop
-
- 00000104			done:
- 00000104  8B C1		    mov  eax, ecx
- 00000106  C3			    ret
- 00000107			ProcessGuess ENDP
-
-				; removes a letter from blanks (used for the fake “rigged” fail)
- 00000107			UndoGuess PROC
- 00000107  8A 1D 00000177 R	    mov  bl, guessChar
- 0000010D  BF 00000000		    mov  edi, 0
-
- 00000112			undoLoop:
- 00000112  83 FF 05		    cmp  edi, 5
- 00000115  7D 1C		    jge  doneUndo
- 00000117  8B C7		    mov  eax, edi
- 00000119  D1 E0		    shl  eax, 1
- 0000011B  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
- 00000121  3A C3		    cmp  al, bl
- 00000123  75 0B		    jne  skipU
- 00000125  8B C7		    mov  eax, edi
- 00000127  D1 E0		    shl  eax, 1
- 00000129  C6 80 0000000A R	    mov  BYTE PTR blanks[eax], '_'
-	   5F
-
- 00000130			skipU:
- 00000130  47			    inc  edi
- 00000131  EB DF		    jmp  undoLoop
-
- 00000133			doneUndo:
- 00000133  C3			    ret
- 00000134			UndoGuess ENDP
-
-				; checks if there are no underscores left ? win condition
- 00000134			CheckWin PROC
- 00000134  BF 00000000		    mov  edi, 0
-
- 00000139			cwLoop:
- 00000139  83 FF 05		    cmp  edi, 5
- 0000013C  7D 11		    jge  cwYes
- 0000013E  8B C7		    mov  eax, edi
- 00000140  D1 E0		    shl  eax, 1
- 00000142  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
- 00000148  3C 5F		    cmp  al, '_'
- 0000014A  74 09		    je   cwNo
- 0000014C  47			    inc  edi
- 0000014D  EB EA		    jmp  cwLoop
-
- 0000014F			cwYes:
- 0000014F  B8 00000001		    mov  eax, 1
+				; =========================
+				; Select word based on index
+ 00000136			SelectWord PROC
+ 00000136  83 3D 00000012 R	    cmp  wordIndex, 0
+	   00
+ 0000013D  74 0B		    je   w0
+ 0000013F  83 3D 00000012 R	    cmp  wordIndex, 1
+	   01
+ 00000146  74 0D		    je   w1
+ 00000148  EB 16		    jmp  w2
+ 0000014A  C7 05 00000016 R	w0: mov  theWord, OFFSET word0
+	   00000000 R
  00000154  C3			    ret
+ 00000155  C7 05 00000016 R	w1: mov  theWord, OFFSET word1
+	   00000006 R
+ 0000015F  C3			    ret
+ 00000160  C7 05 00000016 R	w2: mov  theWord, OFFSET word2
+	   0000000C R
+ 0000016A  C3			    ret
+ 0000016B			SelectWord ENDP
 
- 00000155			cwNo:
- 00000155  B8 00000000		    mov  eax, 0
- 0000015A  C3			    ret
- 0000015B			CheckWin ENDP
+				; =========================
+				; Move to next word + reset
+ 0000016B			NextWord PROC
+ 0000016B  FF 05 00000012 R	    inc  wordIndex
+ 00000171  83 3D 00000012 R	    cmp  wordIndex, 3
+	   03
+ 00000178  7C 0A		    jl   ok
+ 0000017A  C7 05 00000012 R	    mov  wordIndex, 0
+	   00000000
+ 00000184			ok:
+ 00000184  C7 05 0000002E R	    mov  wrongCount, 0
+	   00000000
+ 0000018E  C6 05 00000032 R	    mov  riggedDone, 0
+	   00
+
+				    ; reset blanks
+ 00000195  BE 00000024 R	    mov  esi, OFFSET blankReset
+ 0000019A  BF 0000001A R	    mov  edi, OFFSET blanks
+ 0000019F  B9 0000000A		    mov  ecx, 10
+ 000001A4  F3/ A4		    rep  movsb
+
+ 000001A6  E8 FFFFFF8B		    call SelectWord
+ 000001AB  C3			    ret
+ 000001AC			NextWord ENDP
+
+				; =========================
+				; Ask if user wants to replay
+ 000001AC			AskReplay PROC
+ 000001AC  BA 000000C3 R	    mov  edx, OFFSET playAgainMsg
+ 000001B1  E8 00000000 E	    call WriteString
+ 000001B6  E8 00000000 E	    call ReadChar
+ 000001BB  E8 00000000 E	    call Crlf
+
+				    ; normalize
+ 000001C0  3C 41		    cmp  al, 'A'
+ 000001C2  7C 06		    jl   doneAR
+ 000001C4  3C 5A		    cmp  al, 'Z'
+ 000001C6  7F 02		    jg   doneAR
+ 000001C8  04 20		    add  al, 20h
+ 000001CA			doneAR:
+ 000001CA  C3			    ret
+ 000001CB			AskReplay ENDP
+
+				; =========================
+				; Blinking flood effect after winning
+ 000001CB			VirusFlood PROC
+ 000001CB  B9 00000050		    mov  ecx, 80
+
+ 000001D0			floodLoop:
+ 000001D0  51			    push ecx
+
+				    ; alternate between black and white text
+ 000001D1  8B C1		    mov  eax, ecx
+ 000001D3  83 E0 01		    and  eax, 1
+ 000001D6  83 F8 00		    cmp  eax, 0
+ 000001D9  74 0C		    je   whiteText
+
+ 000001DB			blackText:
+ 000001DB  B8 00000000		    mov  eax, 00h
+ 000001E0  E8 00000000 E	    call SetTextColor
+ 000001E5  EB 0A		    jmp  printVirus
+
+ 000001E7			whiteText:
+ 000001E7  B8 0000000F		    mov  eax, 0Fh
+ 000001EC  E8 00000000 E	    call SetTextColor
+
+ 000001F1			printVirus:
+ 000001F1  BA 000000D7 R	    mov  edx, OFFSET virusMsg
+ 000001F6  E8 00000000 E	    call WriteString
+
+ 000001FB  B8 0000002D		    mov  eax, 45
+ 00000200  E8 00000000 E	    call Delay
+
+ 00000205  59			    pop  ecx
+ 00000206  E2 C8		    loop floodLoop
+
+				    ; reset text color back to white
+ 00000208  B8 0000000F		    mov  eax, 0Fh
+ 0000020D  E8 00000000 E	    call SetTextColor
+ 00000212  E8 00000000 E	    call Crlf
+ 00000217  C3			    ret
+ 00000218			VirusFlood ENDP
+
+				; =========================
+				; Check guess vs word
+ 00000218			ProcessGuess PROC
+ 00000218  8B 35 00000016 R	    mov  esi, theWord
+ 0000021E  8A 1D 00000033 R	    mov  bl, guessChar
+ 00000224  B9 00000000		    mov  ecx, 0
+ 00000229  BF 00000000		    mov  edi, 0
+
+ 0000022E			scanLoop:
+ 0000022E  8A 04 3E		    mov  al, [esi + edi]
+ 00000231  3C 00		    cmp  al, 0
+ 00000233  74 16		    je   done
+ 00000235  3A C3		    cmp  al, bl
+ 00000237  75 0F		    jne  next
+ 00000239  8B C7		    mov  eax, edi
+ 0000023B  D1 E0		    shl  eax, 1
+ 0000023D  88 98 0000001A R	    mov  BYTE PTR blanks[eax], bl
+ 00000243  B9 00000001		    mov  ecx, 1
+ 00000248			next:
+ 00000248  47			    inc  edi
+ 00000249  EB E3		    jmp  scanLoop
+ 0000024B			done:
+ 0000024B  8B C1		    mov  eax, ecx
+ 0000024D  C3			    ret
+ 0000024E			ProcessGuess ENDP
+
+				; =========================
+				; Undo fake correct guess
+ 0000024E			UndoGuess PROC
+ 0000024E  8A 1D 00000033 R	    mov  bl, guessChar
+ 00000254  BF 00000000		    mov  edi, 0
+ 00000259			undoLoop:
+ 00000259  83 FF 05		    cmp  edi, 5
+ 0000025C  7D 1C		    jge  doneU
+ 0000025E  8B C7		    mov  eax, edi
+ 00000260  D1 E0		    shl  eax, 1
+ 00000262  8A 80 0000001A R	    mov  al, BYTE PTR blanks[eax]
+ 00000268  3A C3		    cmp  al, bl
+ 0000026A  75 0B		    jne  skip
+ 0000026C  8B C7		    mov  eax, edi
+ 0000026E  D1 E0		    shl  eax, 1
+ 00000270  C6 80 0000001A R	    mov  BYTE PTR blanks[eax], '_'
+	   5F
+ 00000277			skip:
+ 00000277  47			    inc  edi
+ 00000278  EB DF		    jmp  undoLoop
+ 0000027A			doneU:
+ 0000027A  C3			    ret
+ 0000027B			UndoGuess ENDP
+
+				; =========================
+				; Win check
+ 0000027B			CheckWin PROC
+ 0000027B  BF 00000000		    mov  edi, 0
+ 00000280			cwLoop:
+ 00000280  83 FF 05		    cmp  edi, 5
+ 00000283  7D 11		    jge  yes
+ 00000285  8B C7		    mov  eax, edi
+ 00000287  D1 E0		    shl  eax, 1
+ 00000289  8A 80 0000001A R	    mov  al, BYTE PTR blanks[eax]
+ 0000028F  3C 5F		    cmp  al, '_'
+ 00000291  74 09		    je   no
+ 00000293  47			    inc  edi
+ 00000294  EB EA		    jmp  cwLoop
+ 00000296			yes:
+ 00000296  B8 00000001		    mov  eax, 1
+ 0000029B  C3			    ret
+ 0000029C			no:
+ 0000029C  B8 00000000		    mov  eax, 0
+ 000002A1  C3			    ret
+ 000002A2			CheckWin ENDP
 
 				END main
-Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:22:07
+Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 10:15:50
 Hangman.asm						     Symbols 2 - 1
 
 
@@ -370,18 +600,20 @@ Segments and Groups:
 
 FLAT . . . . . . . . . . . . . .	GROUP
 STACK  . . . . . . . . . . . . .	32 Bit	 00001000 Para	  Stack	  'STACK'	 
-_DATA  . . . . . . . . . . . . .	32 Bit	 00000178 Para	  Public  'DATA'	
-_TEXT  . . . . . . . . . . . . .	32 Bit	 0000015B Para	  Public  'CODE'	
+_DATA  . . . . . . . . . . . . .	32 Bit	 000002D2 Para	  Public  'DATA'	
+_TEXT  . . . . . . . . . . . . .	32 Bit	 000002A2 Para	  Public  'CODE'	
 
 
 Procedures, parameters, and locals:
 
                 N a m e                 Type     Value    Attr
 
-CheckWin . . . . . . . . . . . .	P Near	 00000134 _TEXT	Length= 00000027 Public STDCALL
-  cwLoop . . . . . . . . . . . .	L Near	 00000139 _TEXT	
-  cwYes  . . . . . . . . . . . .	L Near	 0000014F _TEXT	
-  cwNo . . . . . . . . . . . . .	L Near	 00000155 _TEXT	
+AskReplay  . . . . . . . . . . .	P Near	 000001AC _TEXT	Length= 0000001F Public STDCALL
+  doneAR . . . . . . . . . . . .	L Near	 000001CA _TEXT	
+CheckWin . . . . . . . . . . . .	P Near	 0000027B _TEXT	Length= 00000027 Public STDCALL
+  cwLoop . . . . . . . . . . . .	L Near	 00000280 _TEXT	
+  yes  . . . . . . . . . . . . .	L Near	 00000296 _TEXT	
+  no . . . . . . . . . . . . . .	L Near	 0000029C _TEXT	
 CloseFile  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 CloseHandle  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Clrscr . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -426,14 +658,16 @@ LocalFree  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 MessageBoxA  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 MsgBoxAsk  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 MsgBox . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
+NextWord . . . . . . . . . . . .	P Near	 0000016B _TEXT	Length= 00000041 Public STDCALL
+  ok . . . . . . . . . . . . . .	L Near	 00000184 _TEXT	
 OpenInputFile  . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 ParseDecimal32 . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 ParseInteger32 . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 PeekConsoleInputA  . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-ProcessGuess . . . . . . . . . .	P Near	 000000D2 _TEXT	Length= 00000035 Public STDCALL
-  scanLoop . . . . . . . . . . .	L Near	 000000E7 _TEXT	
-  next . . . . . . . . . . . . .	L Near	 00000101 _TEXT	
-  done . . . . . . . . . . . . .	L Near	 00000104 _TEXT	
+ProcessGuess . . . . . . . . . .	P Near	 00000218 _TEXT	Length= 00000036 Public STDCALL
+  scanLoop . . . . . . . . . . .	L Near	 0000022E _TEXT	
+  next . . . . . . . . . . . . .	L Near	 00000248 _TEXT	
+  done . . . . . . . . . . . . .	L Near	 0000024B _TEXT	
 Random32 . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 RandomRange  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Randomize  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -449,6 +683,10 @@ ReadInt  . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 ReadKeyFlush . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 ReadKey  . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 ReadString . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
+SelectWord . . . . . . . . . . .	P Near	 00000136 _TEXT	Length= 00000035 Public STDCALL
+  w0 . . . . . . . . . . . . . .	L Near	 0000014A _TEXT	
+  w1 . . . . . . . . . . . . . .	L Near	 00000155 _TEXT	
+  w2 . . . . . . . . . . . . . .	L Near	 00000160 _TEXT	
 SetConsoleCursorInfo . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 SetConsoleCursorPosition . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 SetConsoleMode . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -468,10 +706,15 @@ Str_length . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 Str_trim . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Str_ucase  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 SystemTimeToFileTime . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-UndoGuess  . . . . . . . . . . .	P Near	 00000107 _TEXT	Length= 0000002D Public STDCALL
-  undoLoop . . . . . . . . . . .	L Near	 00000112 _TEXT	
-  skipU  . . . . . . . . . . . .	L Near	 00000130 _TEXT	
-  doneUndo . . . . . . . . . . .	L Near	 00000133 _TEXT	
+UndoGuess  . . . . . . . . . . .	P Near	 0000024E _TEXT	Length= 0000002D Public STDCALL
+  undoLoop . . . . . . . . . . .	L Near	 00000259 _TEXT	
+  skip . . . . . . . . . . . . .	L Near	 00000277 _TEXT	
+  doneU  . . . . . . . . . . . .	L Near	 0000027A _TEXT	
+VirusFlood . . . . . . . . . . .	P Near	 000001CB _TEXT	Length= 0000004D Public STDCALL
+  floodLoop  . . . . . . . . . .	L Near	 000001D0 _TEXT	
+  blackText  . . . . . . . . . .	L Near	 000001DB _TEXT	
+  whiteText  . . . . . . . . . .	L Near	 000001E7 _TEXT	
+  printVirus . . . . . . . . . .	L Near	 000001F1 _TEXT	
 WaitMsg  . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteBinB  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteBin . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -490,14 +733,17 @@ WriteStackFrame  . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 WriteString  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteToFile  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteWindowsMsg  . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-main . . . . . . . . . . . . . .	P Near	 00000000 _TEXT	Length= 000000D2 Public STDCALL
-  gameLoop . . . . . . . . . . .	L Near	 00000000 _TEXT	
-  gotIt  . . . . . . . . . . . .	L Near	 00000057 _TEXT	
-  realCorrect  . . . . . . . . .	L Near	 00000087 _TEXT	
-  badGuess . . . . . . . . . . .	L Near	 0000008C _TEXT	
-  addWrong . . . . . . . . . . .	L Near	 0000008C _TEXT	
-  doWin  . . . . . . . . . . . .	L Near	 000000B0 _TEXT	
-  doLose . . . . . . . . . . . .	L Near	 000000C1 _TEXT	
+main . . . . . . . . . . . . . .	P Near	 00000000 _TEXT	Length= 00000136 Public STDCALL
+  gameLoop . . . . . . . . . . .	L Near	 0000000F _TEXT	
+  gotIt  . . . . . . . . . . . .	L Near	 00000078 _TEXT	
+  realCorrect  . . . . . . . . .	L Near	 000000A8 _TEXT	
+  badGuess . . . . . . . . . . .	L Near	 000000AD _TEXT	
+  addWrong . . . . . . . . . . .	L Near	 000000AD _TEXT	
+  skipRoast  . . . . . . . . . .	L Near	 000000E4 _TEXT	
+  doWin  . . . . . . . . . . . .	L Near	 000000E9 _TEXT	
+  continueGame . . . . . . . . .	L Near	 00000108 _TEXT	
+  doLose . . . . . . . . . . . .	L Near	 00000112 _TEXT	
+  continueGame2  . . . . . . . .	L Near	 0000012C _TEXT	
 printf . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
 scanf  . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
 wsprintfA  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
@@ -717,42 +963,55 @@ WINDOW_BUFFER_SIZE_EVENT . . . .	Number	 00000004h
 WriteConsoleOutputCharacter  . .	Text   	 WriteConsoleOutputCharacterA
 WriteConsole . . . . . . . . . .	Text   	 WriteConsoleA
 black  . . . . . . . . . . . . .	Number	 00000000h   
-blanks . . . . . . . . . . . . .	Byte	 0000000A _DATA	
+blankReset . . . . . . . . . . .	Byte	 00000024 _DATA	
+blanks . . . . . . . . . . . . .	Byte	 0000001A _DATA	
 blue . . . . . . . . . . . . . .	Number	 00000001h   
 brown  . . . . . . . . . . . . .	Number	 00000006h   
 cyan . . . . . . . . . . . . . .	Number	 00000003h   
 exit . . . . . . . . . . . . . .	Text   	 INVOKE ExitProcess,0
 gray . . . . . . . . . . . . . .	Number	 00000008h   
 green  . . . . . . . . . . . . .	Number	 00000002h   
-guessChar  . . . . . . . . . . .	Byte	 00000177 _DATA	
-guessPrompt  . . . . . . . . . .	Byte	 00000039 _DATA	
+guessChar  . . . . . . . . . . .	Byte	 00000033 _DATA	
+guessPrompt  . . . . . . . . . .	Byte	 00000054 _DATA	
 lightBlue  . . . . . . . . . . .	Number	 00000009h   
 lightCyan  . . . . . . . . . . .	Number	 0000000Bh   
 lightGray  . . . . . . . . . . .	Number	 00000007h   
 lightGreen . . . . . . . . . . .	Number	 0000000Ah   
 lightMagenta . . . . . . . . . .	Number	 0000000Dh   
 lightRed . . . . . . . . . . . .	Number	 0000000Ch   
-loseMsg  . . . . . . . . . . . .	Byte	 0000005B _DATA	
+loseMsg  . . . . . . . . . . . .	Byte	 00000076 _DATA	
 magenta  . . . . . . . . . . . .	Number	 00000005h   
+playAgainMsg . . . . . . . . . .	Byte	 000000C3 _DATA	
 red  . . . . . . . . . . . . . .	Number	 00000004h   
-rigMsg . . . . . . . . . . . . .	Byte	 000000A9 _DATA	
-riggedDone . . . . . . . . . . .	Byte	 00000018 _DATA	
-roast0 . . . . . . . . . . . . .	Byte	 000000D6 _DATA	
-roast1 . . . . . . . . . . . . .	Byte	 000000EF _DATA	
-roast2 . . . . . . . . . . . . .	Byte	 00000112 _DATA	
-roast3 . . . . . . . . . . . . .	Byte	 0000012F _DATA	
-roast4 . . . . . . . . . . . . .	Byte	 00000146 _DATA	
-roastTable . . . . . . . . . . .	DWord	 00000163 _DATA	
-theWord  . . . . . . . . . . . .	Byte	 00000000 _DATA	
-titleMsg . . . . . . . . . . . .	Byte	 00000019 _DATA	
+rigMsg . . . . . . . . . . . . .	Byte	 00000096 _DATA	
+riggedDone . . . . . . . . . . .	Byte	 00000032 _DATA	
+roast0 . . . . . . . . . . . . .	Byte	 00000231 _DATA	
+roast1 . . . . . . . . . . . . .	Byte	 0000024A _DATA	
+roast2 . . . . . . . . . . . . .	Byte	 0000026D _DATA	
+roast3 . . . . . . . . . . . . .	Byte	 0000028A _DATA	
+roast4 . . . . . . . . . . . . .	Byte	 000002A1 _DATA	
+roastTable . . . . . . . . . . .	DWord	 000002BE _DATA	
+stage0 . . . . . . . . . . . . .	Byte	 000000F9 _DATA	
+stage1 . . . . . . . . . . . . .	Byte	 00000129 _DATA	
+stage2 . . . . . . . . . . . . .	Byte	 00000159 _DATA	
+stage3 . . . . . . . . . . . . .	Byte	 00000189 _DATA	
+stage4 . . . . . . . . . . . . .	Byte	 000001B9 _DATA	
+stage5 . . . . . . . . . . . . .	Byte	 000001E9 _DATA	
+stageTable . . . . . . . . . . .	DWord	 00000219 _DATA	
+theWord  . . . . . . . . . . . .	DWord	 00000016 _DATA	
+titleMsg . . . . . . . . . . . .	Byte	 00000034 _DATA	
+virusMsg . . . . . . . . . . . .	Byte	 000000D7 _DATA	
 white  . . . . . . . . . . . . .	Number	 0000000Fh   
-winMsg . . . . . . . . . . . . .	Byte	 0000007B _DATA	
-wordLabel  . . . . . . . . . . .	Byte	 00000031 _DATA	
-wordLen  . . . . . . . . . . . .	DWord	 00000006 _DATA	
-wrongCount . . . . . . . . . . .	DWord	 00000014 _DATA	
-wrongMsg . . . . . . . . . . . .	Byte	 0000004A _DATA	
+winMsg . . . . . . . . . . . . .	Byte	 00000082 _DATA	
+word0  . . . . . . . . . . . . .	Byte	 00000000 _DATA	
+word1  . . . . . . . . . . . . .	Byte	 00000006 _DATA	
+word2  . . . . . . . . . . . . .	Byte	 0000000C _DATA	
+wordIndex  . . . . . . . . . . .	DWord	 00000012 _DATA	
+wordLabel  . . . . . . . . . . .	Byte	 0000004C _DATA	
+wrongCount . . . . . . . . . . .	DWord	 0000002E _DATA	
+wrongMsg . . . . . . . . . . . .	Byte	 00000065 _DATA	
 wsprintf . . . . . . . . . . . .	Text   	 wsprintfA
 yellow . . . . . . . . . . . . .	Number	 0000000Eh   
 
-	   0 Warnings
+	   1 Warnings
 	   0 Errors
