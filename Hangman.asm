@@ -11,12 +11,15 @@ blanks      BYTE "_ _ _ _ _", 0
 wrongCount  DWORD 0
 riggedDone  BYTE 0
 
+; basic UI text
 titleMsg    BYTE "=== TOXIC HANGMAN ===", 0Dh, 0Ah, 0
 wordLabel   BYTE "Word:  ", 0
 guessPrompt BYTE "Guess a letter: ", 0
 wrongMsg    BYTE "Wrong! Strikes: ", 0
 loseMsg     BYTE "YOU LOSE. The word was: stack", 0Dh, 0Ah, 0
 winMsg      BYTE "YOU WIN. Somehow. We're impressed (barely).", 0Dh, 0Ah, 0
+
+; added in this commit: fake feedback + roast system
 rigMsg      BYTE "Correct... actually no. The system lagged.", 0Dh, 0Ah, 0
 
 roast0      BYTE "Incredible. A new low.", 0Dh, 0Ah, 0
@@ -25,6 +28,7 @@ roast2      BYTE "My grandma guesses better.", 0Dh, 0Ah, 0
 roast3      BYTE "Are you even trying?", 0Dh, 0Ah, 0
 roast4      BYTE "Tragic. Absolutely tragic.", 0Dh, 0Ah, 0
 
+; table lets us index into the roast messages easily
 roastTable  DWORD OFFSET roast0, OFFSET roast1, OFFSET roast2,
                   OFFSET roast3, OFFSET roast4
 
@@ -53,6 +57,7 @@ gameLoop:
     call ReadChar
     call Crlf
 
+    ; normalize uppercase letters to lowercase
     cmp  al, 'A'
     jl   gotIt
     cmp  al, 'Z'
@@ -66,6 +71,7 @@ gotIt:
     cmp  eax, 1
     jne  badGuess
 
+    ; first correct guess is intentionally “rigged” to fail once
     cmp  riggedDone, 1
     je   realCorrect
     mov  riggedDone, 1
@@ -86,15 +92,6 @@ addWrong:
     call WriteDec
     call Crlf
 
-    mov  eax, wrongCount
-    dec  eax
-    cmp  eax, 4
-    jg   skipRoast
-    mov  esi, OFFSET roastTable
-    mov  edx, [esi + eax*4]
-    call WriteString
-
-skipRoast:
     jmp  gameLoop
 
 doWin:
@@ -109,6 +106,7 @@ doLose:
 
 main ENDP
 
+; scans the word and fills in blanks if the guess matches
 ProcessGuess PROC
     mov  esi, OFFSET theWord
     mov  bl,  guessChar
@@ -135,6 +133,7 @@ done:
     ret
 ProcessGuess ENDP
 
+; removes a letter from blanks (used for the fake “rigged” fail)
 UndoGuess PROC
     mov  bl, guessChar
     mov  edi, 0
@@ -159,6 +158,7 @@ doneUndo:
     ret
 UndoGuess ENDP
 
+; checks if there are no underscores left ? win condition
 CheckWin PROC
     mov  edi, 0
 

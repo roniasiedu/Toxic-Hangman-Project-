@@ -1,4 +1,4 @@
-Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:09:03
+Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:22:07
 Hangman.asm						     Page 1 - 1
 
 
@@ -34,6 +34,7 @@ Hangman.asm						     Page 1 - 1
  00000014 00000000		wrongCount  DWORD 0
  00000018 00			riggedDone  BYTE 0
 
+				; basic UI text
  00000019 3D 3D 3D 20 54	titleMsg    BYTE "=== TOXIC HANGMAN ===", 0Dh, 0Ah, 0
 	   4F 58 49 43 20
 	   48 41 4E 47 4D
@@ -66,6 +67,8 @@ Hangman.asm						     Page 1 - 1
 	   62 61 72 65 6C
 	   79 29 2E 0D 0A
 	   00
+
+				; added in this commit: fake feedback + roast system
  000000A9 43 6F 72 72 65	rigMsg      BYTE "Correct... actually no. The system lagged.", 0Dh, 0Ah, 0
 	   63 74 2E 2E 2E
 	   20 61 63 74 75
@@ -106,6 +109,7 @@ Hangman.asm						     Page 1 - 1
 	   72 61 67 69 63
 	   2E 0D 0A 00
 
+				; table lets us index into the roast messages easily
  00000163 000000D6 R		roastTable  DWORD OFFSET roast0, OFFSET roast1, OFFSET roast2,
 	   000000EF R
 	   00000112 R
@@ -126,19 +130,20 @@ Hangman.asm						     Page 1 - 1
  00000014  E8 00000000 E	    call WriteString
  00000019  E8 00000000 E	    call Crlf
 
- 0000001E  E8 00000129		    call CheckWin
+ 0000001E  E8 00000111		    call CheckWin
  00000023  83 F8 01		    cmp  eax, 1
- 00000026  0F 84 0000009C	    je   doWin
+ 00000026  0F 84 00000084	    je   doWin
 
  0000002C  83 3D 00000014 R	    cmp  wrongCount, 5
 	   05
- 00000033  0F 8D 000000A0	    jge  doLose
+ 00000033  0F 8D 00000088	    jge  doLose
 
  00000039  BA 00000039 R	    mov  edx, OFFSET guessPrompt
  0000003E  E8 00000000 E	    call WriteString
  00000043  E8 00000000 E	    call ReadChar
  00000048  E8 00000000 E	    call Crlf
 
+				    ; normalize uppercase letters to lowercase
  0000004D  3C 41		    cmp  al, 'A'
  0000004F  7C 06		    jl   gotIt
  00000051  3C 5A		    cmp  al, 'Z'
@@ -148,16 +153,17 @@ Hangman.asm						     Page 1 - 1
  00000057			gotIt:
  00000057  A2 00000177 R	    mov  guessChar, al
 
- 0000005C  E8 00000089		    call ProcessGuess
+ 0000005C  E8 00000071		    call ProcessGuess
  00000061  83 F8 01		    cmp  eax, 1
  00000064  75 26		    jne  badGuess
 
+				    ; first correct guess is intentionally “rigged” to fail once
  00000066  80 3D 00000018 R	    cmp  riggedDone, 1
 	   01
  0000006D  74 18		    je   realCorrect
  0000006F  C6 05 00000018 R	    mov  riggedDone, 1
 	   01
- 00000076  E8 000000A4		    call UndoGuess
+ 00000076  E8 0000008C		    call UndoGuess
  0000007B  BA 000000A9 R	    mov  edx, OFFSET rigMsg
  00000080  E8 00000000 E	    call WriteString
  00000085  EB 05		    jmp  addWrong
@@ -174,109 +180,103 @@ Hangman.asm						     Page 1 - 1
  000000A1  E8 00000000 E	    call WriteDec
  000000A6  E8 00000000 E	    call Crlf
 
- 000000AB  A1 00000014 R	    mov  eax, wrongCount
- 000000B0  48			    dec  eax
- 000000B1  83 F8 04		    cmp  eax, 4
- 000000B4  7F 0D		    jg   skipRoast
- 000000B6  BE 00000163 R	    mov  esi, OFFSET roastTable
- 000000BB  8B 14 86		    mov  edx, [esi + eax*4]
- 000000BE  E8 00000000 E	    call WriteString
+ 000000AB  E9 FFFFFF50		    jmp  gameLoop
 
- 000000C3			skipRoast:
- 000000C3  E9 FFFFFF38		    jmp  gameLoop
-
- 000000C8			doWin:
- 000000C8  BA 0000007B R	    mov  edx, OFFSET winMsg
- 000000CD  E8 00000000 E	    call WriteString
+ 000000B0			doWin:
+ 000000B0  BA 0000007B R	    mov  edx, OFFSET winMsg
+ 000000B5  E8 00000000 E	    call WriteString
 				    exit
- 000000D2  6A 00	   *	    push   +000000000h
- 000000D4  E8 00000000 E   *	    call   ExitProcess
+ 000000BA  6A 00	   *	    push   +000000000h
+ 000000BC  E8 00000000 E   *	    call   ExitProcess
 
- 000000D9			doLose:
- 000000D9  BA 0000005B R	    mov  edx, OFFSET loseMsg
- 000000DE  E8 00000000 E	    call WriteString
+ 000000C1			doLose:
+ 000000C1  BA 0000005B R	    mov  edx, OFFSET loseMsg
+ 000000C6  E8 00000000 E	    call WriteString
 				    exit
- 000000E3  6A 00	   *	    push   +000000000h
- 000000E5  E8 00000000 E   *	    call   ExitProcess
+ 000000CB  6A 00	   *	    push   +000000000h
+ 000000CD  E8 00000000 E   *	    call   ExitProcess
 
- 000000EA			main ENDP
+ 000000D2			main ENDP
 
- 000000EA			ProcessGuess PROC
- 000000EA  BE 00000000 R	    mov  esi, OFFSET theWord
- 000000EF  8A 1D 00000177 R	    mov  bl,  guessChar
- 000000F5  B9 00000000		    mov  ecx, 0
- 000000FA  BF 00000000		    mov  edi, 0
+				; scans the word and fills in blanks if the guess matches
+ 000000D2			ProcessGuess PROC
+ 000000D2  BE 00000000 R	    mov  esi, OFFSET theWord
+ 000000D7  8A 1D 00000177 R	    mov  bl,  guessChar
+ 000000DD  B9 00000000		    mov  ecx, 0
+ 000000E2  BF 00000000		    mov  edi, 0
 
- 000000FF			scanLoop:
- 000000FF  8A 04 3E		    mov  al, [esi + edi]
- 00000102  3C 00		    cmp  al, 0
- 00000104  74 16		    je   done
- 00000106  3A C3		    cmp  al, bl
- 00000108  75 0F		    jne  next
- 0000010A  8B C7		    mov  eax, edi
- 0000010C  D1 E0		    shl  eax, 1
- 0000010E  88 98 0000000A R	    mov  BYTE PTR blanks[eax], bl
- 00000114  B9 00000001		    mov  ecx, 1
+ 000000E7			scanLoop:
+ 000000E7  8A 04 3E		    mov  al, [esi + edi]
+ 000000EA  3C 00		    cmp  al, 0
+ 000000EC  74 16		    je   done
+ 000000EE  3A C3		    cmp  al, bl
+ 000000F0  75 0F		    jne  next
+ 000000F2  8B C7		    mov  eax, edi
+ 000000F4  D1 E0		    shl  eax, 1
+ 000000F6  88 98 0000000A R	    mov  BYTE PTR blanks[eax], bl
+ 000000FC  B9 00000001		    mov  ecx, 1
 
- 00000119			next:
- 00000119  47			    inc  edi
- 0000011A  EB E3		    jmp  scanLoop
+ 00000101			next:
+ 00000101  47			    inc  edi
+ 00000102  EB E3		    jmp  scanLoop
 
- 0000011C			done:
- 0000011C  8B C1		    mov  eax, ecx
- 0000011E  C3			    ret
- 0000011F			ProcessGuess ENDP
+ 00000104			done:
+ 00000104  8B C1		    mov  eax, ecx
+ 00000106  C3			    ret
+ 00000107			ProcessGuess ENDP
 
- 0000011F			UndoGuess PROC
- 0000011F  8A 1D 00000177 R	    mov  bl, guessChar
- 00000125  BF 00000000		    mov  edi, 0
+				; removes a letter from blanks (used for the fake “rigged” fail)
+ 00000107			UndoGuess PROC
+ 00000107  8A 1D 00000177 R	    mov  bl, guessChar
+ 0000010D  BF 00000000		    mov  edi, 0
 
- 0000012A			undoLoop:
- 0000012A  83 FF 05		    cmp  edi, 5
- 0000012D  7D 1C		    jge  doneUndo
- 0000012F  8B C7		    mov  eax, edi
- 00000131  D1 E0		    shl  eax, 1
- 00000133  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
- 00000139  3A C3		    cmp  al, bl
- 0000013B  75 0B		    jne  skipU
- 0000013D  8B C7		    mov  eax, edi
- 0000013F  D1 E0		    shl  eax, 1
- 00000141  C6 80 0000000A R	    mov  BYTE PTR blanks[eax], '_'
+ 00000112			undoLoop:
+ 00000112  83 FF 05		    cmp  edi, 5
+ 00000115  7D 1C		    jge  doneUndo
+ 00000117  8B C7		    mov  eax, edi
+ 00000119  D1 E0		    shl  eax, 1
+ 0000011B  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
+ 00000121  3A C3		    cmp  al, bl
+ 00000123  75 0B		    jne  skipU
+ 00000125  8B C7		    mov  eax, edi
+ 00000127  D1 E0		    shl  eax, 1
+ 00000129  C6 80 0000000A R	    mov  BYTE PTR blanks[eax], '_'
 	   5F
 
- 00000148			skipU:
- 00000148  47			    inc  edi
- 00000149  EB DF		    jmp  undoLoop
+ 00000130			skipU:
+ 00000130  47			    inc  edi
+ 00000131  EB DF		    jmp  undoLoop
 
- 0000014B			doneUndo:
- 0000014B  C3			    ret
- 0000014C			UndoGuess ENDP
+ 00000133			doneUndo:
+ 00000133  C3			    ret
+ 00000134			UndoGuess ENDP
 
- 0000014C			CheckWin PROC
- 0000014C  BF 00000000		    mov  edi, 0
+				; checks if there are no underscores left ? win condition
+ 00000134			CheckWin PROC
+ 00000134  BF 00000000		    mov  edi, 0
 
- 00000151			cwLoop:
- 00000151  83 FF 05		    cmp  edi, 5
- 00000154  7D 11		    jge  cwYes
- 00000156  8B C7		    mov  eax, edi
- 00000158  D1 E0		    shl  eax, 1
- 0000015A  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
- 00000160  3C 5F		    cmp  al, '_'
- 00000162  74 09		    je   cwNo
- 00000164  47			    inc  edi
- 00000165  EB EA		    jmp  cwLoop
+ 00000139			cwLoop:
+ 00000139  83 FF 05		    cmp  edi, 5
+ 0000013C  7D 11		    jge  cwYes
+ 0000013E  8B C7		    mov  eax, edi
+ 00000140  D1 E0		    shl  eax, 1
+ 00000142  8A 80 0000000A R	    mov  al, BYTE PTR blanks[eax]
+ 00000148  3C 5F		    cmp  al, '_'
+ 0000014A  74 09		    je   cwNo
+ 0000014C  47			    inc  edi
+ 0000014D  EB EA		    jmp  cwLoop
 
- 00000167			cwYes:
- 00000167  B8 00000001		    mov  eax, 1
- 0000016C  C3			    ret
+ 0000014F			cwYes:
+ 0000014F  B8 00000001		    mov  eax, 1
+ 00000154  C3			    ret
 
- 0000016D			cwNo:
- 0000016D  B8 00000000		    mov  eax, 0
- 00000172  C3			    ret
- 00000173			CheckWin ENDP
+ 00000155			cwNo:
+ 00000155  B8 00000000		    mov  eax, 0
+ 0000015A  C3			    ret
+ 0000015B			CheckWin ENDP
 
 				END main
-Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:09:03
+Microsoft (R) Macro Assembler Version 14.44.35222.0	    04/28/26 09:22:07
 Hangman.asm						     Symbols 2 - 1
 
 
@@ -371,17 +371,17 @@ Segments and Groups:
 FLAT . . . . . . . . . . . . . .	GROUP
 STACK  . . . . . . . . . . . . .	32 Bit	 00001000 Para	  Stack	  'STACK'	 
 _DATA  . . . . . . . . . . . . .	32 Bit	 00000178 Para	  Public  'DATA'	
-_TEXT  . . . . . . . . . . . . .	32 Bit	 00000173 Para	  Public  'CODE'	
+_TEXT  . . . . . . . . . . . . .	32 Bit	 0000015B Para	  Public  'CODE'	
 
 
 Procedures, parameters, and locals:
 
                 N a m e                 Type     Value    Attr
 
-CheckWin . . . . . . . . . . . .	P Near	 0000014C _TEXT	Length= 00000027 Public STDCALL
-  cwLoop . . . . . . . . . . . .	L Near	 00000151 _TEXT	
-  cwYes  . . . . . . . . . . . .	L Near	 00000167 _TEXT	
-  cwNo . . . . . . . . . . . . .	L Near	 0000016D _TEXT	
+CheckWin . . . . . . . . . . . .	P Near	 00000134 _TEXT	Length= 00000027 Public STDCALL
+  cwLoop . . . . . . . . . . . .	L Near	 00000139 _TEXT	
+  cwYes  . . . . . . . . . . . .	L Near	 0000014F _TEXT	
+  cwNo . . . . . . . . . . . . .	L Near	 00000155 _TEXT	
 CloseFile  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 CloseHandle  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Clrscr . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -430,10 +430,10 @@ OpenInputFile  . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 ParseDecimal32 . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 ParseInteger32 . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 PeekConsoleInputA  . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-ProcessGuess . . . . . . . . . .	P Near	 000000EA _TEXT	Length= 00000035 Public STDCALL
-  scanLoop . . . . . . . . . . .	L Near	 000000FF _TEXT	
-  next . . . . . . . . . . . . .	L Near	 00000119 _TEXT	
-  done . . . . . . . . . . . . .	L Near	 0000011C _TEXT	
+ProcessGuess . . . . . . . . . .	P Near	 000000D2 _TEXT	Length= 00000035 Public STDCALL
+  scanLoop . . . . . . . . . . .	L Near	 000000E7 _TEXT	
+  next . . . . . . . . . . . . .	L Near	 00000101 _TEXT	
+  done . . . . . . . . . . . . .	L Near	 00000104 _TEXT	
 Random32 . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 RandomRange  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Randomize  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -468,10 +468,10 @@ Str_length . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 Str_trim . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 Str_ucase  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 SystemTimeToFileTime . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-UndoGuess  . . . . . . . . . . .	P Near	 0000011F _TEXT	Length= 0000002D Public STDCALL
-  undoLoop . . . . . . . . . . .	L Near	 0000012A _TEXT	
-  skipU  . . . . . . . . . . . .	L Near	 00000148 _TEXT	
-  doneUndo . . . . . . . . . . .	L Near	 0000014B _TEXT	
+UndoGuess  . . . . . . . . . . .	P Near	 00000107 _TEXT	Length= 0000002D Public STDCALL
+  undoLoop . . . . . . . . . . .	L Near	 00000112 _TEXT	
+  skipU  . . . . . . . . . . . .	L Near	 00000130 _TEXT	
+  doneUndo . . . . . . . . . . .	L Near	 00000133 _TEXT	
 WaitMsg  . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteBinB  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteBin . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
@@ -490,15 +490,14 @@ WriteStackFrame  . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External
 WriteString  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteToFile  . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
 WriteWindowsMsg  . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External STDCALL
-main . . . . . . . . . . . . . .	P Near	 00000000 _TEXT	Length= 000000EA Public STDCALL
+main . . . . . . . . . . . . . .	P Near	 00000000 _TEXT	Length= 000000D2 Public STDCALL
   gameLoop . . . . . . . . . . .	L Near	 00000000 _TEXT	
   gotIt  . . . . . . . . . . . .	L Near	 00000057 _TEXT	
   realCorrect  . . . . . . . . .	L Near	 00000087 _TEXT	
   badGuess . . . . . . . . . . .	L Near	 0000008C _TEXT	
   addWrong . . . . . . . . . . .	L Near	 0000008C _TEXT	
-  skipRoast  . . . . . . . . . .	L Near	 000000C3 _TEXT	
-  doWin  . . . . . . . . . . . .	L Near	 000000C8 _TEXT	
-  doLose . . . . . . . . . . . .	L Near	 000000D9 _TEXT	
+  doWin  . . . . . . . . . . . .	L Near	 000000B0 _TEXT	
+  doLose . . . . . . . . . . . .	L Near	 000000C1 _TEXT	
 printf . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
 scanf  . . . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
 wsprintfA  . . . . . . . . . . .	P Near	 00000000 FLAT	Length= 00000000 External C
